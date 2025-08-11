@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en" >
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quick Recipe Finder</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #fafafa;
+      margin: 0; padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    h1 {
+      color: #2c3e50;
+      margin-bottom: 1rem;
+    }
+    #app {
+      background: white;
+      border-radius: 10px;
+      padding: 20px 30px;
+      box-shadow: 0 6px 15px rgba(0,0,0,0.1);
+      max-width: 600px;
+      width: 100%;
+    }
+    label {
+      font-weight: 600;
+      margin-bottom: 6px;
+      display: block;
+      color: #34495e;
+    }
+    #ingredientInput {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border: 2px solid #ddd;
+      border-radius: 6px;
+      outline-offset: 2px;
+      transition: border-color 0.3s;
+    }
+    #ingredientInput:focus {
+      border-color: #27ae60;
+    }
+    #addIngredientBtn {
+      margin-top: 10px;
+      background-color: #27ae60;
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      font-weight: 600;
+      font-size: 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    #addIngredientBtn:hover {
+      background-color: #219150;
+    }
+    #ingredientsList {
+      margin-top: 15px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .ingredient-tag {
+      background-color: #2ecc71;
+      color: white;
+      padding: 6px 12px;
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      font-weight: 600;
+      user-select: none;
+    }
+    .ingredient-tag button {
+      background: none;
+      border: none;
+      color: white;
+      margin-left: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 16px;
+      line-height: 1;
+    }
+    #findBtn {
+      margin-top: 20px;
+      width: 100%;
+      padding: 14px;
+      font-weight: 700;
+      font-size: 18px;
+      background-color: #2980b9;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    #findBtn:hover:not(:disabled) {
+      background-color: #1c5980;
+    }
+    #findBtn:disabled {
+      background-color: #95a5a6;
+      cursor: not-allowed;
+    }
+    #loading {
+      margin-top: 20px;
+      font-style: italic;
+      color: #666;
+      text-align: center;
+    }
+    #recipes {
+      margin-top: 30px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+    .recipe-card {
+      background: #ecf0f1;
+      padding: 15px 20px;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+    .recipe-card h3 {
+      margin-top: 0;
+      margin-bottom: 8px;
+      color: #2c3e50;
+    }
+    .recipe-ingredients {
+      font-weight: 600;
+      margin-bottom: 10px;
+      color: #27ae60;
+    }
+    .recipe-instructions {
+      white-space: pre-line;
+      line-height: 1.4;
+      color: #34495e;
+    }
+  </style>
+</head>
+<body>
+  <h1>Quick Recipe Finder</h1>
+  <div id="app" role="main" aria-label="Quick Recipe Finder App">
+
+    <label for="ingredientInput">Enter an ingredient</label>
+    <input
+      id="ingredientInput"
+      type="text"
+      placeholder="E.g. tomato, chicken, garlic"
+      aria-describedby="ingredientHelp"
+      autocomplete="off"
+    />
+    <button id="addIngredientBtn" aria-label="Add ingredient">Add Ingredient</button>
+    <div id="ingredientsList" aria-live="polite" aria-relevant="additions"></div>
+
+    <button id="findBtn" disabled>Find Recipes</button>
+    <div id="loading" aria-live="polite" hidden>Finding recipes...</div>
+
+    <div id="recipes" aria-live="polite"></div>
+  </div>
+
+<script>
+(() => {
+  // Elements
+  const ingredientInput = document.getElementById('ingredientInput');
+  const addIngredientBtn = document.getElementById('addIngredientBtn');
+  const ingredientsList = document.getElementById('ingredientsList');
+  const findBtn = document.getElementById('findBtn');
+  const loadingEl = document.getElementById('loading');
+  const recipesEl = document.getElementById('recipes');
+
+  // Store current ingredients
+  let ingredients = [];
+
+  // Render the list of ingredient tags
+  function renderIngredients() {
+    ingredientsList.innerHTML = '';
+
+    ingredients.forEach((ingredient, index) => {
+      const tag = document.createElement('span');
+      tag.className = 'ingredient-tag';
+      tag.textContent = ingredient;
+
+      const removeBtn = document.createElement('button');
+      removeBtn.setAttribute('aria-label', `Remove ingredient ${ingredient}`);
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
+        removeIngredient(index);
+      });
+
+      tag.appendChild(removeBtn);
+      ingredientsList.appendChild(tag);
+    });
+  }
+
+  // Add ingredient if valid and not duplicate
+  function addIngredient() {
+    const value = ingredientInput.value.trim().toLowerCase();
+    if (value && !ingredients.includes(value)) {
+      ingredients.push(value);
+      updateUI();
+      ingredientInput.value = '';
+      ingredientInput.focus();
+    }
+  }
+
+  // Remove ingredient by index
+  function removeIngredient(index) {
+    ingredients.splice(index, 1);
+    updateUI();
+  }
+
+  // Update UI components: ingredients list & find button state
+  function updateUI() {
+    renderIngredients();
+    findBtn.disabled = ingredients.length === 0;
+    clearRecipes();
+  }
+
+  // Clear displayed recipes
+  function clearRecipes() {
+    recipesEl.innerHTML = '';
+  }
+
+  // Simulated AI call - replace with real API call later
+  function mockFetchRecipes(ingredients) {
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        // Fake recipe data
+        resolve([
+          {
+            title: 'Tomato Garlic Pasta',
+            ingredients: ['tomato', 'pasta', 'garlic', 'olive oil', 'salt'],
+            instructions:
+              'Cook pasta. Sauté garlic in olive oil. Add chopped tomato. Mix all and season with salt.',
+          },
+          {
+            title: 'Garlic Bread',
+            ingredients: ['bread', 'butter', 'garlic', 'parsley'],
+            instructions:
+              'Mix butter with garlic and parsley. Spread on bread. Bake until golden.',
+          },
+          {
+            title: 'Simple Salad',
+            ingredients: ['lettuce', 'tomato', 'cucumber', 'olive oil', 'lemon juice'],
+            instructions:
+              'Chop veggies. Toss with olive oil and lemon juice. Serve fresh.',
+          },
+        ]);
+      }, 1500);
+    });
+  }
+
+  // Render recipes in the UI
+  function renderRecipes(recipes) {
+    clearRecipes();
+
+    if (recipes.length === 0) {
+      recipesEl.innerHTML = '<p>No recipes found for those ingredients.</p>';
+      return;
+    }
+
+    recipes.forEach(({ title, ingredients, instructions }) => {
+      const card = document.createElement('div');
+      card.className = 'recipe-card';
+
+      card.innerHTML = `
+        <h3>${title}</h3>
+        <div class="recipe-ingredients">Ingredients: ${ingredients.join(', ')}</div>
+        <div class="recipe-instructions">${instructions}</div>
+      `;
+
+      recipesEl.appendChild(card);
+    });
+  }
+
+  // Handle find recipes button click
+  async function handleFindRecipes() {
+    if (ingredients.length === 0) return;
+
+    findBtn.disabled = true;
+    loadingEl.hidden = false;
+    clearRecipes();
+
+    try {
+      const recipes = await mockFetchRecipes(ingredients);
+      renderRecipes(recipes);
+    } catch (error) {
+      recipesEl.innerHTML = '<p>Error fetching recipes. Please try again later.</p>';
+      console.error('Error fetching recipes:', error);
+    } finally {
+      loadingEl.hidden = true;
+      findBtn.disabled = false;
+    }
+  }
+
+  // Event Listeners
+  addIngredientBtn.addEventListener('click', addIngredient);
+
+  ingredientInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      addIngredient();
+    }
+  });
+
+  findBtn.addEventListener('click', handleFindRecipes);
+
+  // Initialize UI
+  updateUI();
+})();
+
+</script>
+
+</body>
+</html>
+
